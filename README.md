@@ -6,6 +6,8 @@
 
 책 한 권에 글 하나. 읽고, 반박하고, 거기서 파생된 생각까지 적습니다.
 
+**홈페이지: https://mansoncoding.github.io/mansonreading/**
+
 </div>
 
 ---
@@ -34,4 +36,6 @@
 books/연도/책제목.md     독후감 본문
 templates/독후감.md      새 글 양식
 scripts/build_index.py   위 목록을 다시 만드는 스크립트 (글을 올리면 자동 실행)
+scripts/build_site.py    홈페이지를 만드는 스크립트 (글을 올리면 자동 배포)
+site/style.css           홈페이지 디자인
 ```
