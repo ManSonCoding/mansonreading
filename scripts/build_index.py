@@ -32,7 +32,8 @@ def build():
         meta = read_meta(path)
         rel = path.relative_to(ROOT).as_posix()
         try:
-            stars = "★" * max(0, min(5, int(meta.get("rating", 0))))
+            n = max(0, min(5, int(meta.get("rating", 0))))
+            stars = "★" * n + "☆" * (5 - n) if n else ""
         except ValueError:
             stars = ""
         rows.append((
