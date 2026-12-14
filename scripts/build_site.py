@@ -17,10 +17,15 @@ REPO_URL = "https://github.com/ManSonCoding/mansonreading"
 SITE_URL = "https://mansoncoding.github.io/mansonreading"
 SITE_NAME = "mansonreading"
 TAGLINE = "읽은 책의 독후감을 쌓아 두는 곳"
+SUBLINE = "책 한 권에 글 하나. 읽고, 반박하고, 거기서 파생된 생각까지 적습니다."
+# 책마다 표지 색을 하나씩 고른다 (주소용 이름으로 정해져 늘 같은 색이 나온다)
+COVERS = ["#1f4d3a", "#22304f", "#6b2230", "#7a4e10", "#1d5560", "#3a3632"]
+
+e = html.escape
 
 
 def gh_slug(value, separator="-"):
-    """GitHub와 같은 방식으로 소제목 주소를 만든다. 글 안의 목차 링크가 그대로 통하게 하기 위함."""
+    """GitHub와 같은 방식으로 소제목 주소를 만든다. 글 안의 링크가 그대로 통하게 하기 위함."""
     return re.sub(r"[^\w\- ]", "", value.strip().lower()).replace(" ", separator)
 
 
@@ -44,29 +49,36 @@ def render(text):
         flags=re.S,
     )
     out = re.sub(
-        r'<img alt="([^"]*)" src="https://img\.shields\.io[^"]*"\s*/?>',
-        r'<span class="badge">\1</span>',
+        r'<p><img alt="([^"]*)" src="https://img\.shields\.io[^"]*"\s*/?></p>',
+        r'<p class="fable-tab"><span>\1</span></p>',
         out,
     )
+    out = out.replace("<table>", '<div class="table-wrap"><table>').replace("</table>", "</table></div>")
     return out.replace("🟠 ", "")
 
 
 def render_body(text):
+    """본문 HTML과 목차(소제목 주소, 이름, Fable 구간 여부)를 돌려준다."""
     text = re.sub(r"^(?:---|<!--)\n.*?\n(?:---|-->)\n", "", text, count=1, flags=re.S)
     text = re.sub(r'<div align="center">.*?</div>', "", text, flags=re.S)
+    # 머리와 옆 목차에서 따로 보여 주는 것은 본문에서 뺀다
+    text = re.sub(r"> \*\*한 줄 평\*\*\n>\n(?:> .*\n)+", "", text)
+    text = re.sub(r"\*\*목차\*\*\n\n(?:\d+\. .*\n)+", "", text)
+    text = re.sub(r"^(\s*---\s*\n)+", "", text.lstrip())
     text = re.sub(r"(\n---\s*)+$", "\n", text.rstrip() + "\n")
-    parts = re.split(r"<!-- fable:(start|end) -->", text)
-    out, in_fable = [], False
-    for part in parts:
+    out, toc, in_fable = [], [], False
+    for part in re.split(r"<!-- fable:(start|end) -->", text):
         if part == "start":
             in_fable = True
         elif part == "end":
             in_fable = False
         elif part.strip():
-            chunk = re.sub(r"(\n---\s*)+$", "\n", part.rstrip() + "\n") if in_fable else part
+            chunk = re.sub(r"(\n---\s*)+$", "\n", part.rstrip() + "\n")
             rendered = render(chunk)
+            for hid, name in re.findall(r'<h2 id="([^"]*)">(.*?)</h2>', rendered):
+                toc.append((hid, re.sub(r"<[^>]+>", "", name), in_fable))
             out.append('<section class="fable">%s</section>' % rendered if in_fable else rendered)
-    return "\n".join(out)
+    return "\n".join(out), toc
 
 
 def stars(meta):
@@ -78,12 +90,50 @@ def stars(meta):
 
 
 def tags(meta):
-    raw = meta.get("tags", "").strip("[]")
-    return [t.strip() for t in raw.split(",") if t.strip()]
+    return [t.strip() for t in meta.get("tags", "").strip("[]").split(",") if t.strip()]
 
 
-def page(title, description, body, root, url):
-    e = html.escape
+def cover(book, cls="cover"):
+    color = COVERS[sum(book["slug"].encode("utf-8")) % len(COVERS)]
+    return (
+        '<div class="{cls}" style="--cover:{color}" aria-hidden="true">'
+        '<span class="cover-title">{title}</span>'
+        '<span class="cover-author">{author}</span></div>'
+    ).format(cls=cls, color=color, title=e(book["title"]), author=e(book["meta"].get("author", "")))
+
+
+HEAD_FONTS = """<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Noto+Serif+KR:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">"""
+
+SCRIPT = """<script>
+(function () {
+  var bar = document.querySelector(".progress span");
+  var links = [].slice.call(document.querySelectorAll(".toc a"));
+  var heads = links.map(function (a) { return document.getElementById(decodeURIComponent(a.hash.slice(1))); });
+  function update() {
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - window.innerHeight;
+    if (bar) bar.style.width = (max > 0 ? Math.min(100, (window.scrollY / max) * 100) : 0) + "%";
+    var current = -1;
+    heads.forEach(function (h, i) { if (h && h.getBoundingClientRect().top < 140) current = i; });
+    links.forEach(function (a, i) { a.classList.toggle("active", i === current); });
+  }
+  window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  update();
+})();
+</script>"""
+
+MERMAID = """<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral", fontFamily: "inherit" });
+</script>"""
+
+
+def page(title, description, body, root, url, kind):
     return """<!doctype html>
 <html lang="ko">
 <head>
@@ -93,42 +143,48 @@ def page(title, description, body, root, url):
 <meta name="description" content="{desc}">
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
-<meta property="og:type" content="article">
+<meta property="og:type" content="{ogtype}">
 <meta property="og:url" content="{url}">
 <link rel="canonical" href="{url}">
+{fonts}
 <link rel="stylesheet" href="{root}style.css">
 </head>
-<body>
+<body class="{kind}">
+<div class="progress"><span></span></div>
 <header class="site-header">
-  <a class="site-name" href="{root}">{site}</a>
-  <a class="repo-link" href="{repo}">GitHub에서 보기</a>
+  <a class="wordmark" href="{root}">manson<em>reading</em></a>
+  <nav><a href="{root}">독후감</a><a href="{repo}">GitHub</a></nav>
 </header>
-<main>
 {body}
-</main>
 <footer class="site-footer">
-  <a href="{root}">독후감 목록</a> · <a href="{repo}">GitHub 저장소</a>
+  <a class="wordmark" href="{root}">manson<em>reading</em></a>
+  <p>{tagline}</p>
+  <p class="foot-links"><a href="{root}">독후감 목록</a><a href="{repo}">GitHub 저장소</a></p>
 </footer>
+{script}
 {mermaid}
 </body>
 </html>
 """.format(
         title=e(title),
         desc=e(description),
+        ogtype="article" if kind == "article" else "website",
         url=e(url),
+        fonts=HEAD_FONTS,
         root=root,
-        site=SITE_NAME,
+        kind=kind,
         repo=REPO_URL,
+        tagline=TAGLINE,
         body=body,
+        script=SCRIPT,
         mermaid=MERMAID if 'class="mermaid"' in body else "",
     )
 
 
-MERMAID = """<script type="module">
-import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
-</script>"""
+def about_html():
+    """README의 '왜 시작했는가' 구간을 가져온다."""
+    m = re.search(r"<!-- ABOUT:START -->\n(.*?)<!-- ABOUT:END -->", (ROOT / "README.md").read_text(encoding="utf-8"), re.S)
+    return render(m.group(1)) if m else ""
 
 
 def build():
@@ -138,75 +194,123 @@ def build():
     shutil.copy(ROOT / "site" / "style.css", SITE / "style.css")
     (SITE / ".nojekyll").write_text("", encoding="utf-8")
 
-    e = html.escape
     books = []
     for path in sorted((ROOT / "books").rglob("*.md")):
         meta = read_meta(path)
-        slug = meta.get("slug") or path.stem.replace(" ", "-")
         full = meta.get("title", path.stem)
         title, _, subtitle = full.partition(" - ")
-        books.append({"path": path, "meta": meta, "slug": slug, "title": title, "subtitle": subtitle, "full": full})
+        books.append({
+            "path": path, "meta": meta, "full": full, "title": title, "subtitle": subtitle,
+            "slug": meta.get("slug") or path.stem.replace(" ", "-"),
+        })
     books.sort(key=lambda b: b["meta"].get("read", ""), reverse=True)
 
     urls = [SITE_URL + "/"]
     for b in books:
         meta = b["meta"]
         source = REPO_URL + "/blob/main/" + quote(b["path"].relative_to(ROOT).as_posix())
-        byline = " · ".join(x for x in [meta.get("author", "") + " 지음" if meta.get("author") else "", meta.get("publisher", "")] if x)
-        info = " · ".join(x for x in ["읽은 날 " + meta["read"] if meta.get("read") else "", stars(meta)] if x)
-        head = """<header class="book-head">
-<h1>{title}</h1>
-{subtitle}
-<p class="byline">{byline}</p>
-<p class="byline">{info}</p>
-<p class="tags">{tags}</p>
-</header>""".format(
+        prose, toc = render_body(b["path"].read_text(encoding="utf-8"))
+        facts = [("저자", meta.get("author", "")), ("펴낸곳", meta.get("publisher", "")), ("읽은 날", meta.get("read", ""))]
+        body = """<main>
+<section class="hero">
+  {cover}
+  <div class="hero-text">
+    <p class="eyebrow">독후감{rating}</p>
+    <h1>{title}</h1>
+    {subtitle}
+    <dl class="facts">{facts}</dl>
+    <p class="tags">{tags}</p>
+  </div>
+</section>
+{oneline}
+<div class="layout">
+  <aside class="toc">
+    <p class="toc-title">목차</p>
+    <ol>{toc}</ol>
+  </aside>
+  <article class="prose">
+{prose}
+  </article>
+</div>
+<p class="source"><a href="{source}">이 글의 원문(Markdown) 보기</a><a href="../../">독후감 목록으로</a></p>
+</main>""".format(
+            cover=cover(b),
+            rating=' <span class="stars">%s</span>' % stars(meta) if stars(meta) else "",
             title=e(b["title"]),
             subtitle='<p class="subtitle">%s</p>' % e(b["subtitle"]) if b["subtitle"] else "",
-            byline=e(byline),
-            info=e(info),
+            facts="".join("<div><dt>%s</dt><dd>%s</dd></div>" % (k, e(v)) for k, v in facts if v),
             tags="".join("<span>%s</span>" % e(t) for t in tags(meta)),
+            oneline='<blockquote class="oneline"><p>%s</p></blockquote>' % e(meta["oneline"]) if meta.get("oneline") else "",
+            toc="".join(
+                '<li%s><a href="#%s">%s</a></li>' % (' class="by-fable"' if fable else "", e(hid), e(name))
+                for hid, name, fable in toc
+            ),
+            prose=prose,
+            source=e(source),
         )
-        body = head + '\n<article class="prose">\n' + render_body(b["path"].read_text(encoding="utf-8")) + "\n</article>\n"
-        body += '<p class="source"><a href="%s">이 글의 원문(Markdown) 보기</a></p>' % e(source)
         url = "%s/books/%s/" % (SITE_URL, b["slug"])
         out = SITE / "books" / b["slug"]
         out.mkdir(parents=True)
         (out / "index.html").write_text(
-            page("%s | %s" % (b["full"], SITE_NAME), meta.get("oneline", ""), body, "../../", url), encoding="utf-8"
+            page("%s | %s" % (b["full"], SITE_NAME), meta.get("oneline", ""), body, "../../", url, "article"),
+            encoding="utf-8",
         )
         urls.append(url)
 
-    cards = []
-    for b in books:
+    rows = []
+    for i, b in enumerate(books):
         meta = b["meta"]
-        cards.append(
-            """<a class="card" href="books/{slug}/">
-<p class="card-meta">{read}<span class="stars">{stars}</span></p>
-<h2>{title}</h2>
-{subtitle}
-<p class="card-author">{author}</p>
-<p class="card-oneline">{oneline}</p>
+        rows.append(
+            """<a class="row" href="books/{slug}/">
+  <span class="row-no">{no:02d}</span>
+  {cover}
+  <span class="row-text">
+    <span class="row-meta">{read}<span class="stars">{stars}</span></span>
+    <span class="row-title">{title}</span>
+    {subtitle}
+    <span class="row-author">{author}</span>
+    <span class="row-oneline">{oneline}</span>
+  </span>
 </a>""".format(
                 slug=b["slug"],
+                no=len(books) - i,
+                cover=cover(b, "cover cover-small"),
                 read=e(meta.get("read", "")),
                 stars=stars(meta),
                 title=e(b["title"]),
-                subtitle='<p class="card-subtitle">%s</p>' % e(b["subtitle"]) if b["subtitle"] else "",
-                author=e(meta.get("author", "")),
+                subtitle='<span class="row-subtitle">%s</span>' % e(b["subtitle"]) if b["subtitle"] else "",
+                author=e(meta.get("author", "") + " 지음") if meta.get("author") else "",
                 oneline=e(meta.get("oneline", "")),
             )
         )
-    index = """<header class="home-head">
-<h1>{name}</h1>
-<p class="subtitle">{tagline}</p>
-<p class="byline">책 한 권에 글 하나. 읽고, 반박하고, 거기서 파생된 생각까지 적습니다.</p>
-<p class="count">총 {n}권</p>
-</header>
-<div class="cards">
-{cards}
-</div>""".format(name=SITE_NAME, tagline=TAGLINE, n=len(books), cards="\n".join(cards) or "<p>아직 올린 독후감이 없습니다.</p>")
-    (SITE / "index.html").write_text(page(SITE_NAME + " | " + TAGLINE, TAGLINE, index, "./", SITE_URL + "/"), encoding="utf-8")
+    latest = books[0]["meta"].get("read", "") if books else ""
+    index = """<main>
+<section class="home-hero">
+  <p class="eyebrow">독서 기록</p>
+  <h1 class="wordmark">manson<em>reading</em></h1>
+  <p class="lede">{tagline}</p>
+  <p class="sub">{subline}</p>
+  <dl class="stats"><div><dt>읽은 책</dt><dd>{n}권</dd></div>{latest}</dl>
+</section>
+<section class="about">
+  <h2>왜 시작했는가</h2>
+  {about}
+</section>
+<section class="shelf">
+  <h2>독후감</h2>
+  {rows}
+</section>
+</main>""".format(
+        tagline=TAGLINE,
+        subline=SUBLINE,
+        n=len(books),
+        latest="<div><dt>최근 기록</dt><dd>%s</dd></div>" % e(latest) if latest else "",
+        about=about_html(),
+        rows="\n".join(rows) or "<p>아직 올린 독후감이 없습니다.</p>",
+    )
+    (SITE / "index.html").write_text(
+        page(SITE_NAME + " | " + TAGLINE, TAGLINE, index, "./", SITE_URL + "/", "home"), encoding="utf-8"
+    )
 
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     sitemap += "".join("  <url><loc>%s</loc></url>\n" % u for u in urls) + "</urlset>\n"
