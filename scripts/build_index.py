@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""books/ 아래 독후감의 머리말(frontmatter)을 읽어 README.md의 목록을 다시 만든다."""
+"""books/ 아래 독후감의 맨 위 정보 블록(HTML 주석 또는 frontmatter)을 읽어 README.md의 목록을 다시 만든다."""
 import re
 import sys
 from pathlib import Path
@@ -12,7 +12,7 @@ START, END = "<!-- INDEX:START -->", "<!-- INDEX:END -->"
 
 def read_meta(path):
     text = path.read_text(encoding="utf-8")
-    m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+    m = re.match(r"^(?:---|<!--)\n(.*?)\n(?:---|-->)\n", text, re.S)
     meta = {}
     if m:
         for line in m.group(1).splitlines():
