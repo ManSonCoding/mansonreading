@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """books/ 아래 독후감을 읽어 _site/ 에 홈페이지를 만든다. (pip install markdown 필요)"""
 import html
+import json
+import os
 import re
 import shutil
+import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from urllib.parse import quote
 
@@ -181,6 +185,83 @@ def page(title, description, body, root, url, kind):
     )
 
 
+def activity(books):
+    """독서 캘린더 자료: 날짜별 독후감 커밋 수(한국 시간)와 책을 다 읽은 날."""
+    log = subprocess.run(
+        ["git", "log", "--date=format-local:%Y-%m-%d", "--pretty=%ad", "--", "books"],
+        cwd=str(ROOT), env=dict(os.environ, TZ="Asia/Seoul"), capture_output=True, text=True,
+    )
+    finished = {}
+    for b in books:
+        day = b["meta"].get("read", "")
+        if day:
+            finished.setdefault(day, []).append(b["title"])
+    return {"commits": dict(Counter(log.stdout.split())), "finished": finished}
+
+
+CALENDAR = """<section class="calendar">
+  <h2>독서 캘린더</h2>
+  <div class="cal-top">
+    <dl class="stats cal-stats">
+      <div><dt>기록한 날</dt><dd id="cal-days">0일</dd></div>
+      <div><dt>연속 기록</dt><dd id="cal-streak">0일</dd></div>
+      <div><dt>가장 긴 연속</dt><dd id="cal-best">0일</dd></div>
+    </dl>
+    <p class="cal-legend">적음<i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>많음<i class="l2 done"></i>책을 다 읽은 날</p>
+  </div>
+  <div class="cal-scroll"><div class="cal-frame">
+    <div class="cal-months" id="cal-months"></div>
+    <div class="cal-body"><div class="cal-days"><span>월</span><span>수</span><span>금</span></div><div class="cal-grid" id="cal-grid"></div></div>
+  </div></div>
+  <p class="cal-note">칸 하나가 하루입니다. 독후감을 쓰거나 고친 횟수만큼 색이 짙어집니다.</p>
+</section>
+<script type="application/json" id="cal-data">__DATA__</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById("cal-data").textContent);
+  var commits = data.commits, finished = data.finished, DAY = 86400000;
+  function key(t) { return new Date(t).toISOString().slice(0, 10); }
+  function monday(t) { var d = new Date(t).getUTCDay(); return t - ((d + 6) % 7) * DAY; }
+  var today = Date.parse(key(Date.now() + 9 * 3600000));
+  var days = Object.keys(commits).concat(Object.keys(finished)).sort();
+  var first = days.length ? Date.parse(days[0]) : today;
+  // 기록이 1년이 안 되면 시작한 주부터 앞으로 1년을, 넘으면 최근 1년을 보여 준다
+  var start = Math.max(monday(first), monday(today) - 52 * 7 * DAY);
+  var grid = document.getElementById("cal-grid"), months = document.getElementById("cal-months");
+  var lastMonth = -1;
+  for (var w = 0; w < 53; w++) {
+    for (var d = 0; d < 7; d++) {
+      var t = start + (w * 7 + d) * DAY, k = key(t), n = commits[k] || 0;
+      var cell = document.createElement("i");
+      var level = n >= 7 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0;
+      cell.className = "l" + level + (t > today ? " future" : "") + (t === today ? " today" : "") + (finished[k] ? " done" : "");
+      var tip = k + (n ? " · 기록 " + n + "회" : t > today ? "" : " · 기록 없음");
+      if (finished[k]) tip += " · 완독: " + finished[k].join(", ");
+      cell.title = tip;
+      grid.appendChild(cell);
+    }
+    var m = new Date(start + w * 7 * DAY + 6 * DAY).getUTCMonth();
+    var label = document.createElement("span");
+    if (m !== lastMonth) { label.textContent = (m + 1) + "월"; lastMonth = m; }
+    months.appendChild(label);
+  }
+  function has(t) { return (commits[key(t)] || 0) > 0; }
+  var streak = 0, t0 = has(today) ? today : today - DAY;
+  while (has(t0)) { streak++; t0 -= DAY; }
+  var best = 0, run = 0, prev = null;
+  Object.keys(commits).sort().forEach(function (k) {
+    var t = Date.parse(k);
+    run = prev !== null && t - prev === DAY ? run + 1 : 1;
+    if (run > best) best = run;
+    prev = t;
+  });
+  document.getElementById("cal-days").textContent = Object.keys(commits).length + "일";
+  document.getElementById("cal-streak").textContent = streak + "일";
+  document.getElementById("cal-best").textContent = best + "일";
+})();
+</script>"""
+
+
 def about_html():
     """README의 '왜 시작했는가' 구간을 가져온다."""
     m = re.search(r"<!-- ABOUT:START -->\n(.*?)<!-- ABOUT:END -->", (ROOT / "README.md").read_text(encoding="utf-8"), re.S)
@@ -292,15 +373,17 @@ def build():
   <p class="sub">{subline}</p>
   <dl class="stats"><div><dt>읽은 책</dt><dd>{n}권</dd></div>{latest}</dl>
 </section>
-<section class="about">
-  <h2>왜 시작했는가</h2>
-  {about}
-</section>
+{calendar}
 <section class="shelf">
   <h2>독후감</h2>
   {rows}
 </section>
+<section class="about">
+  <h2>왜 시작했는가</h2>
+  {about}
+</section>
 </main>""".format(
+        calendar=CALENDAR.replace("__DATA__", json.dumps(activity(books), ensure_ascii=False).replace("</", "<\\/")),
         tagline=TAGLINE,
         subline=SUBLINE,
         n=len(books),
