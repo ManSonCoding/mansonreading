@@ -157,7 +157,7 @@ def page(title, description, body, root, url, kind):
 <div class="progress"><span></span></div>
 <header class="site-header">
   <a class="wordmark" href="{root}">manson<em>reading</em></a>
-  <nav><a href="{root}">독후감</a><a href="{repo}">GitHub</a></nav>
+  <nav><a href="{root}">독후감</a><a href="{root}lab/taste/">취향 검사</a><a href="{repo}">GitHub</a></nav>
 </header>
 {body}
 <footer class="site-footer">
@@ -378,6 +378,15 @@ def build():
   <h2>독후감</h2>
   {rows}
 </section>
+<section class="lab">
+  <h2>독후감에서 파생된 것</h2>
+  <a class="lab-card" href="lab/taste/">
+    <span class="lab-no">실험 01</span>
+    <span class="lab-title">질문하지 않는 취향 검사</span>
+    <span class="lab-desc">그림 서른여섯 점을 넘기기만 하면 된다. 머문 시간으로 취향을 읽어 말로 돌려주고, 그 예측이 맞았는지까지 보여 준다. 「디스킬 제너레이션」 독후감의 '취향 지성'에서 나왔다.</span>
+    <span class="lab-go">해 보기 →</span>
+  </a>
+</section>
 <section class="about">
   <h2>왜 시작했는가</h2>
   {about}
@@ -394,6 +403,20 @@ def build():
     (SITE / "index.html").write_text(
         page(SITE_NAME + " | " + TAGLINE, TAGLINE, index, "./", SITE_URL + "/", "home"), encoding="utf-8"
     )
+
+    lab_url = SITE_URL + "/lab/taste/"
+    lab_out = SITE / "lab" / "taste"
+    lab_out.mkdir(parents=True)
+    (lab_out / "index.html").write_text(
+        page(
+            "질문하지 않는 취향 검사 | " + SITE_NAME,
+            "그림을 넘기기만 하면 머문 시간으로 취향을 읽어 말로 돌려주고, 그 예측이 맞았는지까지 보여 준다.",
+            (ROOT / "lab" / "taste.html").read_text(encoding="utf-8"),
+            "../../", lab_url, "lab",
+        ),
+        encoding="utf-8",
+    )
+    urls.append(lab_url)
 
     sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     sitemap += "".join("  <url><loc>%s</loc></url>\n" % u for u in urls) + "</urlset>\n"

@@ -1,0 +1,325 @@
+<style>
+.taste { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; min-height: 86vh; font-family: var(--sans); color: var(--ink); }
+.taste .eyebrow { font-size: 13px; letter-spacing: .14em; color: var(--muted); margin: 0 0 14px; }
+.taste h1 { font-family: var(--serif); font-size: clamp(34px, 7vw, 58px); line-height: 1.15; margin: 0 0 22px; font-weight: 700; word-break: keep-all; }
+.taste h2 { font-family: var(--serif); font-size: 22px; margin: 56px 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.taste p { line-height: 1.8; margin: 0 0 14px; max-width: 680px; }
+.taste .muted { color: var(--muted); font-size: 14px; }
+.taste button { font: inherit; cursor: pointer; }
+.taste .btn { background: var(--ink); color: var(--bg); border: 0; border-radius: 999px; padding: 14px 28px; font-size: 16px; font-weight: 600; }
+.taste .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.taste .btn:focus-visible, .taste .frame:focus-visible { outline: 3px solid var(--fable-line); outline-offset: 4px; }
+.taste .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
+.taste .strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 30px 0; }
+.taste svg { display: block; width: 100%; height: auto; border-radius: 6px; }
+
+.taste .view { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.taste .frame { background: none; border: 0; padding: 0; width: min(100%, 52vh); box-shadow: 0 18px 50px rgba(0,0,0,.18); border-radius: 6px; }
+.taste .frame svg { animation: taste-in .28s ease-out; }
+@keyframes taste-in { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: none; } }
+.taste .view-foot { display: flex; align-items: center; justify-content: space-between; width: min(100%, 52vh); }
+.taste .no { font-family: var(--latin); font-style: italic; color: var(--muted); font-size: 15px; }
+
+.taste .summary { font-family: var(--serif); font-size: clamp(22px, 4vw, 30px); line-height: 1.6; word-break: keep-all; max-width: none; }
+.taste .rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.taste .room h3 { font-size: 14px; font-weight: 600; margin: 0 0 10px; }
+.taste .room.stay h3 { color: var(--accent); } .taste .room.skip h3 { color: var(--fable); }
+.taste .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.taste .grid figure { margin: 0; } .taste .grid figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; text-align: center; }
+.taste .axis { display: grid; grid-template-columns: 96px 1fr 96px; gap: 12px; align-items: center; margin: 16px 0 4px; font-size: 14px; }
+.taste .axis span:last-child { text-align: right; }
+.taste .axis .on { font-weight: 700; color: var(--accent); }
+.taste .track { position: relative; height: 10px; background: var(--line); border-radius: 5px; }
+.taste .track::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--muted); }
+.taste .track i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 5px; }
+.taste .track i.none { background: var(--muted); opacity: .5; }
+.taste .axis-note { font-size: 13px; color: var(--muted); margin: 0 0 0 108px; }
+.taste .score { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.taste .score strong { font-family: var(--latin); font-size: 54px; line-height: 1; }
+.taste textarea { width: 100%; min-height: 110px; font: inherit; font-family: var(--serif); font-size: 17px; line-height: 1.7; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); resize: vertical; }
+.taste .limits { background: var(--fable-bg); border-left: 3px solid var(--fable-line); border-radius: 0 10px 10px 0; padding: 18px 20px; font-size: 14px; }
+.taste .limits p { margin: 0 0 8px; max-width: none; } .taste .limits p:last-child { margin: 0; }
+.taste .limits b { color: var(--fable-strong); }
+@media (max-width: 600px) {
+  .taste { padding-top: 28px; }
+  .taste .rooms { grid-template-columns: 1fr; }
+  .taste .axis { grid-template-columns: 72px 1fr 72px; font-size: 13px; }
+  .taste .axis-note { margin-left: 0; }
+}
+</style>
+
+<main class="taste" id="taste"></main>
+
+<script>
+(function () {
+  // 그림을 만드는 다섯 개의 손잡이. 값은 0~1. lo/hi는 결과 문장에 쓰는 말.
+  var AXES = [
+    { id: "density", lo: "여백", hi: "빽빽함", sayLo: "여백이 많은", sayHi: "빽빽하게 찬" },
+    { id: "order", lo: "흐트러짐", hi: "가지런함", sayLo: "흐트러진", sayHi: "가지런히 놓인" },
+    { id: "warmth", lo: "차가운 색", hi: "따뜻한 색", sayLo: "차가운 색의", sayHi: "따뜻한 색의" },
+    { id: "shape", lo: "둥긂", hi: "각짐", sayLo: "둥근", sayHi: "각진" },
+    { id: "contrast", lo: "옅음", hi: "짙음", sayLo: "색이 옅고 잔잔한", sayHi: "색이 짙고 강한" }
+  ];
+  var LEARN = 24, CHECK = 12, KEY = "mansonreading.taste.v2";
+  var root = document.getElementById("taste"), state = null;
+
+  function rng(seed) {
+    return function () {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function shuffle(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  function art(p, seed) {
+    var r = rng(seed), W = 400, H = 500;
+    var hue = (p.warmth < 0.5 ? 245 - p.warmth * 2 * 75 : 60 - (p.warmth - 0.5) * 2 * 55) + (r() - 0.5) * 16;
+    var sat = 14 + p.contrast * 72, light = 74 - p.contrast * 36;
+    var bg = "hsl(" + hue.toFixed(0) + "," + (8 + p.contrast * 10).toFixed(0) + "%," + (93 - p.contrast * 5).toFixed(0) + "%)";
+    var n = Math.round(3 + Math.pow(p.density, 1.7) * 70);
+    var cols = Math.max(2, Math.round(Math.sqrt(n * 0.8))), rows = Math.ceil(n / cols);
+    var cw = (W - 60) / cols, ch = (H - 60) / rows, base = Math.min(cw, ch);
+    var out = '<svg viewBox="0 0 ' + W + " " + H + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="생성된 그림"><rect width="' + W + '" height="' + H + '" fill="' + bg + '"/>';
+    var mess = 1 - p.order;
+    for (var i = 0; i < n; i++) {
+      var cx = 30 + (i % cols + 0.5) * cw + (r() - 0.5) * cw * 1.6 * mess;
+      var cy = 30 + (Math.floor(i / cols) + 0.5) * ch + (r() - 0.5) * ch * 1.6 * mess;
+      var size = base * (0.62 + (r() - 0.5) * 1.1 * mess) * (n < 8 ? 0.8 : 0.92);
+      var stretch = 1 + p.shape * r() * 1.8 * (0.3 + mess);
+      var w = size * (r() < 0.5 ? stretch : 1), h = size * (w > size ? 1 / stretch : 1);
+      var rx = Math.min(w, h) / 2 * (1 - p.shape);
+      var rot = (r() - 0.5) * 150 * mess * (0.3 + p.shape);
+      var hh = hue + (r() - 0.5) * (20 + p.contrast * 30);
+      var accent = p.contrast > 0.55 && r() < 0.12;
+      var fill = "hsl(" + (accent ? hh + 180 : hh).toFixed(0) + "," + (accent ? 80 : sat + (r() - 0.5) * 14).toFixed(0) + "%," + (light + (r() - 0.5) * (10 + p.contrast * 34)).toFixed(0) + "%)";
+      out += '<rect x="' + (cx - w / 2).toFixed(1) + '" y="' + (cy - h / 2).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + rx.toFixed(1) + '" fill="' + fill + '" opacity="' + (0.72 + p.contrast * 0.24).toFixed(2) + '" transform="rotate(' + rot.toFixed(1) + " " + cx.toFixed(1) + " " + cy.toFixed(1) + ')"/>';
+    }
+    return out + "</svg>";
+  }
+
+  function randomParams() { var p = {}; AXES.forEach(function (a) { p[a.id] = Math.random(); }); return p; }
+  function piece(p) { return { p: p, seed: Math.floor(Math.random() * 1e9) }; }
+  // 손잡이마다 0~1을 고르게 한 번씩 쓰도록 뽑는다. 한쪽으로 쏠린 표본을 막는다.
+  function learnSet() {
+    var cols = AXES.map(function () { var v = []; for (var i = 0; i < LEARN; i++) v.push((i + Math.random()) / LEARN); return shuffle(v); });
+    var set = [];
+    for (var i = 0; i < LEARN; i++) { var p = {}; AXES.forEach(function (a, k) { p[a.id] = cols[k][i]; }); set.push(piece(p)); }
+    return set;
+  }
+
+  function solve(A, b) {
+    var n = b.length, M = A.map(function (row, i) { return row.concat([b[i]]); });
+    for (var c = 0; c < n; c++) {
+      var best = c;
+      for (var i = c + 1; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[best][c])) best = i;
+      var t = M[c]; M[c] = M[best]; M[best] = t;
+      for (var j = c + 1; j < n; j++) { var f = M[j][c] / M[c][c]; for (var k = c; k <= n; k++) M[j][k] -= f * M[c][k]; }
+    }
+    var x = new Array(n);
+    for (var r = n - 1; r >= 0; r--) { var s = M[r][n]; for (var q = r + 1; q < n; q++) s -= M[r][q] * x[q]; x[r] = s / M[r][r]; }
+    return x;
+  }
+  function stay(ms) { return Math.log(Math.min(Math.max(ms, 300), 20000)); }
+  function fit(seen) {
+    var y = seen.map(function (s) { return stay(s.ms); });
+    var mean = y.reduce(function (a, b) { return a + b; }, 0) / y.length;
+    var sd = Math.sqrt(y.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / y.length) || 1;
+    y = y.map(function (v) { return (v - mean) / sd; });
+    var X = seen.map(function (s) { return AXES.map(function (a) { return s.p[a.id] - 0.5; }); });
+    var k = AXES.length, A = [], b = [];
+    for (var i = 0; i < k; i++) {
+      A.push([]); b.push(0);
+      for (var j = 0; j < k; j++) { var v = 0; X.forEach(function (row) { v += row[i] * row[j]; }); A[i].push(v + (i === j ? 0.5 : 0)); }
+      X.forEach(function (row, n) { b[i] += row[i] * y[n]; });
+    }
+    var w = solve(A, b), model = { w: {}, r: {} };
+    AXES.forEach(function (a, i) {
+      model.w[a.id] = w[i];
+      var sx = 0, sxx = 0, sxy = 0;
+      X.forEach(function (row, n) { sx += row[i]; sxx += row[i] * row[i]; sxy += row[i] * y[n]; });
+      var mx = sx / X.length, vx = sxx / X.length - mx * mx;
+      model.r[a.id] = vx > 0 ? (sxy / X.length) / Math.sqrt(vx) : 0;
+    });
+    return model;
+  }
+  function predict(model, p, onlyRead) {
+    return AXES.reduce(function (s, a) { return s + (onlyRead && Math.abs(model.r[a.id]) < 0.4 ? 0 : model.w[a.id] * (p[a.id] - 0.5)); }, 0);
+  }
+  function extremes(model, count, pool, onlyRead) {
+    var c = [];
+    for (var i = 0; i < pool; i++) { var p = randomParams(); c.push({ p: p, score: predict(model, p, onlyRead) }); }
+    c.sort(function (a, b) { return b.score - a.score; });
+    return { top: c.slice(0, count).map(function (x) { return piece(x.p); }), bottom: c.slice(-count).map(function (x) { return piece(x.p); }) };
+  }
+
+  function intro() {
+    var demo = "";
+    for (var i = 0; i < 5; i++) demo += art(randomParams(), 1000 + i * 77);
+    root.innerHTML =
+      '<p class="eyebrow">독후감에서 파생된 것 · 실험 01</p>' +
+      '<h1>질문하지 않는<br>취향 검사</h1>' +
+      '<p>취향을 물으면 사람은 자기가 되고 싶은 사람으로 답합니다. 그래서 묻지 않습니다. 그림 서른여섯 점을 보여 드릴 테니, <b>보다가 넘기고 싶을 때 넘기기만 하세요.</b> 좋다고 누를 것도, 고를 것도 없습니다.</p>' +
+      '<div class="strip">' + demo + '</div>' +
+      '<p>기록하는 것은 그림마다 머문 시간 하나입니다. 쇼츠 알고리즘이 당신을 읽는 방식과 같습니다. 다른 점은 하나, 이 검사는 읽은 것을 <b>당신에게 말로 돌려줍니다.</b> 그리고 그 말이 맞는지 스스로 시험한 결과까지 보여 줍니다.</p>' +
+      '<p class="muted">2분 안팎. 기록은 이 브라우저에만 남고 어디로도 보내지 않습니다. 그림은 매번 새로 만들어집니다.</p>' +
+      '<div class="actions"><button class="btn" id="go">보기 시작</button></div>';
+    document.getElementById("go").onclick = function () {
+      state = { queue: learnSet(), seen: [], i: 0, shown: 0, model: null };
+      window.scrollTo(0, 0);
+      show();
+    };
+  }
+
+  function show() {
+    var it = state.queue[state.i];
+    root.innerHTML = '<div class="view"><button class="frame" id="frame" aria-label="다음 그림으로 넘기기">' + art(it.p, it.seed) + '</button>' +
+      '<div class="view-foot"><span class="no">' + (state.i + 1) + " / " + (LEARN + CHECK) + '</span><button class="btn" id="next">넘기기 →</button></div>' +
+      '<p class="muted">그림을 누르거나 → 키, 스페이스로도 넘어갑니다.</p></div>';
+    document.getElementById("frame").onclick = next;
+    document.getElementById("next").onclick = next;
+    state.shown = performance.now();
+  }
+
+  function next() {
+    if (!state || state.done) return;
+    var ms = performance.now() - state.shown;
+    if (ms < 120) return;
+    var it = state.queue[state.i];
+    it.ms = Math.round(ms);
+    state.seen.push(it);
+    state.i++;
+    if (state.i === LEARN) {
+      // 사용자는 모르게: 여기까지의 기록으로 모델을 만들고, 남은 열두 점을 예측과 함께 채운다.
+      state.model = fit(state.seen);
+      var ex = extremes(state.model, CHECK / 2, 400, false);
+      ex.top.forEach(function (x) { x.guess = "stay"; });
+      ex.bottom.forEach(function (x) { x.guess = "skip"; });
+      state.queue = state.queue.concat(shuffle(ex.top.concat(ex.bottom)));
+    }
+    if (state.i < state.queue.length) return show();
+    state.done = true;
+    result();
+  }
+
+  function verify(check) {
+    var hi = check.filter(function (c) { return c.guess === "stay"; }).map(function (c) { return stay(c.ms); });
+    var lo = check.filter(function (c) { return c.guess === "skip"; }).map(function (c) { return stay(c.ms); });
+    function wins(a, b) { var u = 0; a.forEach(function (x) { b.forEach(function (y) { u += x > y ? 1 : (x === y ? 0.5 : 0); }); }); return u; }
+    var u = wins(hi, lo), all = hi.concat(lo), n = all.length, k = hi.length, ge = 0, total = 0;
+    // 순열 검정: 열두 점을 여섯·여섯으로 나누는 모든 경우(924가지) 중 이만큼 갈리는 경우의 비율.
+    for (var mask = 0; mask < (1 << n); mask++) {
+      var a = [], b = [];
+      for (var i = 0; i < n; i++) (mask >> i & 1 ? a : b).push(all[i]);
+      if (a.length !== k) continue;
+      total++; if (wins(a, b) >= u - 1e-9) ge++;
+    }
+    function avg(list) { return list.reduce(function (s, c) { return s + c.ms; }, 0) / list.length / 1000; }
+    return {
+      u: u, pairs: hi.length * lo.length, p: ge / total,
+      stay: avg(check.filter(function (c) { return c.guess === "stay"; })),
+      skip: avg(check.filter(function (c) { return c.guess === "skip"; }))
+    };
+  }
+
+  function sentence(model) {
+    var read = [], unread = [];
+    AXES.slice().sort(function (a, b) { return Math.abs(model.r[b.id]) - Math.abs(model.r[a.id]); }).forEach(function (a) {
+      var r = model.r[a.id];
+      if (Math.abs(r) >= 0.4) read.push(r > 0 ? a.sayHi : a.sayLo); else unread.push(a.lo + "·" + a.hi);
+    });
+    if (!read.length) return "머문 시간에서 읽히는 취향이 없었습니다. 어떤 그림이든 비슷하게 보고 넘겼습니다.";
+    return "당신은 " + read.join(", ") + " 그림 앞에서 오래 머뭅니다." + (unread.length ? " " + unread.join(", ") + " 쪽은 머무는 시간과 관계가 없었습니다." : "");
+  }
+
+  function figure(it, cap) { return "<figure>" + art(it.p, it.seed) + (cap ? "<figcaption>" + cap + "</figcaption>" : "") + "</figure>"; }
+
+  function result() {
+    var model = state.model, learn = state.seen.slice(0, LEARN), check = state.seen.slice(LEARN);
+    var v = verify(check), text = sentence(model);
+    var byTime = learn.concat(check).sort(function (a, b) { return b.ms - a.ms; });
+    var rooms = extremes(model, 6, 3000, true);
+    var readAny = AXES.some(function (a) { return Math.abs(model.r[a.id]) >= 0.4; });
+
+    var axes = AXES.map(function (a) {
+      var r = model.r[a.id], mag = Math.min(Math.abs(r), 1) * 50, read = Math.abs(r) >= 0.4;
+      var bar = '<i class="' + (read ? "" : "none") + '" style="' + (r >= 0 ? "left:50%" : "right:50%") + ";width:" + mag.toFixed(1) + '%"></i>';
+      var note = Math.abs(r) >= 0.55 ? "뚜렷합니다." : (read ? "약하게 읽힙니다. 다시 하면 사라질 수 있습니다." : "읽히지 않습니다. 이 손잡이는 당신의 취향을 가르지 못합니다.");
+      return '<div class="axis"><span class="' + (read && r < 0 ? "on" : "") + '">' + a.lo + '</span><div class="track">' + bar + '</div><span class="' + (read && r > 0 ? "on" : "") + '">' + a.hi + '</span></div><p class="axis-note">상관 ' + (r >= 0 ? "+" : "−") + Math.abs(r).toFixed(2) + " · " + note + "</p>";
+    }).join("");
+
+    var verdict = v.p <= 0.05
+      ? "아무 관계가 없어도 이만큼 갈릴 확률은 " + (v.p * 100).toFixed(1) + "%입니다. 우연으로 보기 어렵습니다. 앞의 스물네 점에서 읽은 취향이 뒤의 열두 점에서도 통했습니다."
+      : "아무 관계가 없어도 이만큼 갈릴 확률이 " + (v.p * 100).toFixed(0) + "%입니다. 우연과 구별되지 않습니다. 아래에 적힌 취향은 아직 믿을 근거가 부족합니다.";
+
+    var past = []; try { past = JSON.parse(localStorage.getItem(KEY)) || []; } catch (err) {}
+    var compare = "";
+    if (past.length) {
+      var last = past[past.length - 1], same = 0, both = 0;
+      AXES.forEach(function (a) {
+        var before = last.r[a.id], now = model.r[a.id];
+        if (Math.abs(before) >= 0.4 && Math.abs(now) >= 0.4) { both++; if (before * now > 0) same++; }
+      });
+      compare = "<h2>지난번과 비교</h2><p>지난 기록(" + esc(last.date) + ")과 이번에 모두 읽힌 손잡이는 " + both + "개이고, 그중 " + same + "개가 같은 방향입니다. 볼 때마다 바뀌는 것은 취향이 아니라 그날의 기분입니다.</p>";
+    }
+
+    root.innerHTML =
+      '<p class="eyebrow">머문 시간에서 읽은 취향</p>' +
+      '<p class="summary">' + esc(text) + '</p>' +
+      '<h2>말보다 그림으로</h2>' +
+      (readAny ? '<p class="muted">읽은 취향으로 새로 만든 그림입니다. 본 적 없는 것들입니다.</p><div class="rooms">' +
+        '<div class="room stay"><h3>당신이 오래 볼 그림</h3><div class="grid">' + rooms.top.map(function (x) { return figure(x); }).join("") + '</div></div>' +
+        '<div class="room skip"><h3>당신이 넘길 그림</h3><div class="grid">' + rooms.bottom.map(function (x) { return figure(x); }).join("") + '</div></div></div>'
+        : '<p>읽힌 손잡이가 없어 만들 그림이 없습니다.</p>') +
+      '<h2>검증: 예측은 맞았는가</h2>' +
+      '<p>말하지 않은 것이 있습니다. 스물다섯 번째 그림부터는 무작위가 아니었습니다. 앞의 스물네 점으로 취향을 읽은 뒤, <b>오래 볼 것이라 예측한 여섯 점</b>과 <b>넘길 것이라 예측한 여섯 점</b>을 섞어 보여 드렸습니다.</p>' +
+      '<div class="score"><strong>' + v.stay.toFixed(1) + '초</strong><span>오래 볼 것이라 예측한 그림</span><strong>' + v.skip.toFixed(1) + '초</strong><span>넘길 것이라 예측한 그림</span></div>' +
+      '<p>둘을 하나씩 짝지은 ' + v.pairs + '쌍 가운데 ' + v.u.toFixed(v.u % 1 ? 1 : 0) + '쌍에서 예측대로 더 오래 머물렀습니다. ' + verdict + '</p>' +
+      '<h2>다섯 개의 손잡이</h2><p class="muted">그림은 다섯 개의 손잡이로 만들었습니다. 막대는 그 손잡이와 머문 시간의 상관(앞의 24점)입니다.</p>' + axes +
+      '<h2>실제로 머문 그림</h2><div class="rooms">' +
+      '<div class="room stay"><h3>가장 오래 본 세 점</h3><div class="grid">' + byTime.slice(0, 3).map(function (x) { return figure(x, (x.ms / 1000).toFixed(1) + "초"); }).join("") + '</div></div>' +
+      '<div class="room skip"><h3>가장 빨리 넘긴 세 점</h3><div class="grid">' + byTime.slice(-3).reverse().map(function (x) { return figure(x, (x.ms / 1000).toFixed(1) + "초"); }).join("") + '</div></div></div>' +
+      compare +
+      '<h2>말로 옮기기</h2>' +
+      '<p>여기까지는 기계가 읽은 것입니다. 맞는 것 같습니까? 왜 그런지는 기계가 모릅니다. 위 그림들을 보고 당신의 말로 고쳐 쓰십시오.</p>' +
+      '<textarea id="own" aria-label="내 취향을 내 말로"></textarea>' +
+      '<div class="actions"><button class="btn" id="copy">결과를 Markdown으로 복사</button><button class="btn ghost" id="again">다시 하기</button></div>' +
+      '<p class="muted" id="copied" style="margin-top:10px"></p>' +
+      '<h2>이 검사의 한계</h2><div class="limits">' +
+      '<p><b>그림 취향일 뿐입니다.</b> 추상 도형 앞에서의 취향이 책이나 음악, 사람을 고르는 취향과 같은 축 위에 있는지는 이 검사로 알 수 없습니다.</p>' +
+      '<p><b>손잡이는 가설입니다.</b> 다섯 개의 손잡이는 Fable 5.2가 정했습니다. 당신의 눈길을 붙잡는 진짜 이유는 이 다섯 밖에 있을 수 있습니다.</p>' +
+      '<p><b>표본이 작습니다.</b> 스물네 점으로 읽고 열두 점으로 시험했습니다. 한두 번 딴생각을 하면 결과가 바뀝니다. 손잡이가 다섯이라 아무 취향이 없어도 하나쯤은 우연히 읽힐 수 있습니다. 머문 시간이 재어진다는 것을 알고 본 것도 영향을 줍니다.</p></div>';
+
+    var own = document.getElementById("own");
+    own.value = text;
+    var d = new Date(), date = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    past.push({ date: date, r: model.r, p: v.p });
+    try { localStorage.setItem(KEY, JSON.stringify(past.slice(-20))); } catch (err) {}
+
+    document.getElementById("again").onclick = function () { state = null; intro(); window.scrollTo(0, 0); };
+    document.getElementById("copy").onclick = function () {
+      var md = "## 머문 시간에서 읽은 취향 (" + date + ")\n\n" +
+        AXES.map(function (a) { var r = model.r[a.id]; return "- " + a.lo + " ↔ " + a.hi + ": 상관 " + (r >= 0 ? "+" : "−") + Math.abs(r).toFixed(2) + (Math.abs(r) < 0.4 ? " (읽히지 않음)" : " (" + (r > 0 ? a.hi : a.lo) + " 쪽)"); }).join("\n") +
+        "\n\n검증: 오래 볼 것이라 예측한 그림 " + v.stay.toFixed(1) + "초, 넘길 것이라 예측한 그림 " + v.skip.toFixed(1) + "초 (" + v.pairs + "쌍 중 " + v.u + "쌍 적중, 우연히 이만큼 갈릴 확률 " + (v.p * 100).toFixed(1) + "%)\n\n내 말로: " + own.value.trim() + "\n";
+      var note = document.getElementById("copied");
+      function ok() { note.textContent = "복사했습니다. 독후감이나 메모에 붙여 넣으면 됩니다."; }
+      function manual() { own.value = md; own.select(); note.textContent = "자동 복사가 막혀 있어 위 칸에 넣었습니다. 직접 복사해 주세요."; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(md).then(ok, manual); else manual();
+    };
+    window.scrollTo(0, 0);
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    if (!state || state.done || ev.repeat || !document.getElementById("frame")) return;
+    if (ev.key === "ArrowRight" || ev.key === " ") { ev.preventDefault(); next(); }
+  });
+
+  intro();
+})();
+</script>
