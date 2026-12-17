@@ -194,7 +194,7 @@ def activity(books):
     finished = {}
     for b in books:
         day = b["meta"].get("read", "")
-        if day:
+        if day[:1].isdigit():
             finished.setdefault(day, []).append(b["title"])
     return {"commits": dict(Counter(log.stdout.split())), "finished": finished}
 
@@ -364,14 +364,16 @@ def build():
                 oneline=e(meta.get("oneline", "")),
             )
         )
-    latest = books[0]["meta"].get("read", "") if books else ""
+    done = [b for b in books if b["meta"].get("read", "")[:1].isdigit()]
+    latest = done[0]["meta"].get("read", "") if done else ""
+    reading = len(books) - len(done)
     index = """<main>
 <section class="home-hero">
   <p class="eyebrow">독서 기록</p>
   <h1 class="wordmark">manson<em>reading</em></h1>
   <p class="lede">{tagline}</p>
   <p class="sub">{subline}</p>
-  <dl class="stats"><div><dt>읽은 책</dt><dd>{n}권</dd></div>{latest}</dl>
+  <dl class="stats"><div><dt>읽은 책</dt><dd>{n}권</dd></div>{reading}{latest}</dl>
 </section>
 {calendar}
 <section class="shelf">
@@ -395,7 +397,8 @@ def build():
         calendar=CALENDAR.replace("__DATA__", json.dumps(activity(books), ensure_ascii=False).replace("</", "<\\/")),
         tagline=TAGLINE,
         subline=SUBLINE,
-        n=len(books),
+        n=len(done),
+        reading="<div><dt>읽는 중</dt><dd>%d권</dd></div>" % reading if reading else "",
         latest="<div><dt>최근 기록</dt><dd>%s</dd></div>" % e(latest) if latest else "",
         about=about_html(),
         rows="\n".join(rows) or "<p>아직 올린 독후감이 없습니다.</p>",

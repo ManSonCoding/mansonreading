@@ -50,7 +50,8 @@ def build():
     rows.sort(key=lambda r: r[0], reverse=True)
     if not rows:
         return "아직 올린 독후감이 없습니다."
-    head = "총 {}권\n\n| 읽은 날 | 책 | 저자 | 별점 | 한 줄 평 |\n|---|---|---|---|---|\n".format(len(rows))
+    reading = sum(1 for r in rows if not r[0][:1].isdigit())
+    head = "읽은 책 {}권{}\n\n| 읽은 날 | 책 | 저자 | 별점 | 한 줄 평 |\n|---|---|---|---|---|\n".format(len(rows) - reading, ", 읽는 중 {}권".format(reading) if reading else "")
     return head + "\n".join(r[1] for r in rows)
 
 
